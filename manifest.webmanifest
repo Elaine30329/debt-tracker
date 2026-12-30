@@ -1,0 +1,16 @@
+{
+  "name": "轻松债务 · 助记上岸",
+  "short_name": "轻松债务",
+  "description": "记录债务、算清每月应还、跟踪还款进度，早日上岸。数据只保存在本机浏览器。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#edf2fa",
+  "theme_color": "#edf2fa",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

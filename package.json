@@ -1,0 +1,11 @@
+{
+  "name": "qingsong-debt",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "轻松债务 · 记录每一笔借款，算清每月应还，早日上岸",
+  "scripts": {
+    "test": "node --test tests/engine.test.mjs tests/demo.test.mjs",
+    "serve": "python3 -m http.server 4173"
+  }
+}
