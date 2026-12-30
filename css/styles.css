@@ -1,21 +1,26 @@
 :root {
-  --bg: #edf2fa;
+  --bg: #fff5fa;
   --card: #ffffff;
-  --ink: #1d2b44;
-  --ink-2: #33445f;
-  --muted: #7c8ba4;
-  --muted-2: #93a0b5;
-  --line: #edf1f8;
-  --blue: #2f6fd6;
-  --blue-soft: #eaf2ff;
-  --green: #18976b;
-  --green-soft: #e4f6ee;
-  --red: #cf4a43;
-  --red-soft: #fdeceb;
-  --amber: #bd7a1e;
-  --amber-soft: #fff3df;
-  --radius: 18px;
-  --shadow: 0 6px 20px rgba(33, 72, 140, 0.07);
+  --ink: #4a3552;
+  --ink-2: #5d4866;
+  --muted: #a48eac;
+  --muted-2: #bda9c4;
+  --line: #f9eaf2;
+  --blue: #6b87ef;
+  --blue-soft: #eef2ff;
+  --green: #2fab82;
+  --green-soft: #e2f9ef;
+  --red: #ee6b78;
+  --red-soft: #ffecef;
+  --amber: #d9962e;
+  --amber-soft: #fff4df;
+  --pink: #ff8fb6;
+  --pink-soft: #fff0f6;
+  --lav: #b49bff;
+  --mint: #7fdcc3;
+  --cream: #fff8ea;
+  --radius: 22px;
+  --shadow: 0 8px 24px rgba(214, 118, 160, 0.13);
 }
 
 * { box-sizing: border-box; }
@@ -26,13 +31,16 @@ body {
   margin: 0;
   min-height: 100vh;
   color: var(--ink);
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Noto Sans CJK SC",
-    "Microsoft YaHei", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: "SF Pro Rounded", ui-rounded, Nunito, -apple-system, BlinkMacSystemFont, "PingFang SC",
+    "HarmonyOS Sans SC", "MiSans", "Noto Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, sans-serif;
   font-size: 14px;
   line-height: 1.5;
   background:
-    radial-gradient(120% 60% at 100% 0%, #e3edfc 0%, rgba(227, 237, 252, 0) 60%),
-    linear-gradient(180deg, #e9f0fb 0%, #f5f8fd 42%, #edf2fa 100%);
+    radial-gradient(70% 40% at 100% 0%, #ffe3ef 0%, rgba(255, 227, 239, 0) 62%),
+    radial-gradient(60% 36% at 0% 16%, #e4faf2 0%, rgba(228, 250, 242, 0) 62%),
+    radial-gradient(60% 32% at 86% 100%, #efe7ff 0%, rgba(239, 231, 255, 0) 62%),
+    linear-gradient(180deg, #fff6fb 0%, #fffaf5 46%, #f6fbff 100%);
   background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
 }
@@ -111,7 +119,7 @@ button { -webkit-tap-highlight-color: transparent; }
   top: 8px;
   z-index: 30;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 2px;
   padding: 5px;
   margin-bottom: 14px;
@@ -1146,4 +1154,315 @@ button { -webkit-tap-highlight-color: transparent; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* ================= 可爱糖果主题（第二轮改版） ================= */
+
+.brand h1 { color: #7b4a68; font-weight: 900; letter-spacing: 1px; }
+.brand-sub { background: #fff0f6; color: #b07a9a; }
+.date-chip {
+  color: #a06a8e;
+  border-radius: 999px;
+  box-shadow: 0 6px 16px rgba(255, 143, 182, 0.2), 0 0 0 1px #ffe9f3;
+}
+
+.tabs {
+  gap: 3px;
+  padding: 6px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 8px 24px rgba(255, 143, 182, 0.18), 0 0 0 1px #ffe9f3;
+}
+
+.tab {
+  gap: 3px;
+  min-width: 0;
+  padding: 8px 0;
+  border-radius: 16px;
+  color: #a2718d;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.tab span:first-child { font-size: 15px; }
+.tab span:last-child { overflow: hidden; white-space: nowrap; }
+.tab.active {
+  color: #fff;
+  background: linear-gradient(135deg, #ff9dc3, #b79cff);
+  box-shadow: 0 6px 14px rgba(255, 143, 182, 0.35);
+}
+
+.card {
+  padding: 16px;
+  border: 1px solid #ffedf5;
+  border-radius: 24px;
+}
+
+.card-head h2 { color: #633a58; }
+.chip { background: #fff0f6; color: #c46992; }
+
+.btn { border-radius: 999px; font-weight: 800; }
+.btn.primary {
+  background: linear-gradient(135deg, #ff9dc4, #b79cff);
+  box-shadow: 0 6px 16px rgba(255, 143, 182, 0.35);
+}
+.btn.soft { background: #f1ecff; color: #7b64cf; }
+.btn.ghost { background: #f8f1fb; color: #8a6d9a; }
+.btn.danger { background: #ffecef; color: #e05e6c; }
+
+.metric { padding: 11px 4px; border-radius: 18px; background: #fbf6ff; }
+.metric:nth-child(1) { background: #eef3ff; }
+.metric:nth-child(2) { background: #e8fbf3; }
+.metric:nth-child(3) { background: #fff0f5; }
+.metric:nth-child(4) { background: #fff7e8; }
+.metric:nth-child(5) { background: #f3edff; }
+.metric:nth-child(6) { background: #eef7ff; }
+.m-label { color: #b193ab; }
+
+.due-card {
+  border-color: #ffe4f0;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #fff2f8 0%, #fffafd 100%);
+  box-shadow: 0 6px 16px rgba(255, 143, 182, 0.12);
+}
+.due-card.due-blue {
+  border-color: #dfe7ff;
+  background: linear-gradient(180deg, #eef3ff 0%, #f8fbff 100%);
+  box-shadow: 0 6px 18px rgba(107, 135, 239, 0.12);
+}
+.due-title { color: #aa7794; }
+.due-amount { color: #5c3a55; }
+.due-card.due-blue .due-amount { color: #5468b8; }
+.mini-chip { background: #fff0f6; color: #c46992; }
+.overdue-banner {
+  border-color: #ffd9de;
+  border-radius: 18px;
+  background: #fff0f2;
+  color: #d05a64;
+}
+
+.level-bar { flex-basis: 6px; width: 6px; border-radius: 999px; }
+.debt-row { border-bottom-color: #fbeef5; padding: 12px 2px; }
+.debt-name { color: #5a3550; }
+.debt-amount { color: #6a4a62; }
+.debt-meta { color: #b092a8; }
+.progress { height: 8px; background: #f9edf5; }
+
+.settle-line {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: #fff0f6;
+  color: #c46992;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.settle-line b { color: #e0567f; font-weight: 800; }
+.settle-line.closed { background: #e8fbf2; color: #2f9b75; }
+
+.welcome { padding: 30px 18px; }
+.welcome h2 { color: #6a4059; }
+.welcome p, .empty { color: #ac8ea5; }
+
+.page-head h1 { color: #6a4059; font-size: 19px; font-weight: 900; }
+.hint { color: #b091a8; }
+.group-title { color: #b18dab; }
+
+.pay-name { color: #5a3550; }
+.pay-meta, .pay-split { color: #b392ab; }
+.tag.blue { color: #5f7ae0; background: #eef2ff; }
+.tag.green { color: #259b78; background: #e2f9ef; }
+.tag.red { color: #de5a68; background: #ffecef; }
+.tag.amber { color: #c58725; background: #fff4df; }
+
+.tip-card {
+  border-color: #ffe9c6;
+  border-radius: 22px;
+  background: #fffaf0;
+  color: #a47430;
+}
+.tip-card.blue { border-color: #dfe6ff; background: #f5f8ff; color: #6c7fc0; }
+.setting-row { color: #6a4a62; }
+.setting-row select,
+.sort select {
+  border-color: #f3dfeb;
+  border-radius: 999px;
+  background: #fff8fc;
+  color: #8a6480;
+}
+
+.advice-hero { gap: 9px; }
+.kv { padding: 10px 12px; border-radius: 16px; background: #fbf6ff; }
+.advice-hero .kv:nth-child(odd) { background: #fff5fa; }
+.advice-hero .kv:nth-child(even) { background: #f4f8ff; }
+.kv span { color: #b193ab; }
+.kv b { color: #5a3550; }
+.rank { background: linear-gradient(135deg, #ffe0ee, #ece4ff); color: #b06a90; }
+.choice-row label { border-color: #f5e2ee; border-radius: 16px; background: #fff8fc; color: #8a6480; }
+.choice-row label:has(input:checked) {
+  border-color: #ffb7d3;
+  background: #fff0f6;
+  color: #c05c8b;
+}
+.choice-row input { accent-color: #ff8fb6; }
+.priority-name { color: #5a3550; }
+.priority-side { color: #6a4a62; }
+.result-big { color: #5a3550; }
+.result-big b { color: #c05c8b; }
+
+.sheet-dialog::backdrop { background: rgba(74, 40, 64, 0.45); backdrop-filter: blur(3px); }
+.sheet {
+  background: #fffdfb;
+  border-radius: 28px 28px 0 0;
+  box-shadow: 0 -10px 40px rgba(214, 118, 160, 0.18);
+}
+.sheet-head h2 { color: #6a4059; }
+.icon-btn { background: #fff0f6; color: #c46992; }
+.sheet-actions { background: #fffdfb; border-top-color: #fbeef5; }
+
+.field > span { color: #ac8da6; }
+.field input,
+.field select {
+  border-color: #f4e0ec;
+  border-radius: 16px;
+  background: #fff9fc;
+  color: #4a3552;
+}
+.field input:focus,
+.field select:focus {
+  border-color: #ffb1cf;
+  box-shadow: 0 0 0 3px rgba(255, 143, 182, 0.18);
+}
+.field-grid.one { grid-template-columns: 1fr; }
+.preview-box {
+  border-color: #f6d3e4;
+  border-radius: 18px;
+  background: #fff8fc;
+  color: #a27794;
+}
+.preview-box b { color: #7b4a68; }
+.deduct-line, .due-summary { background: #fff8fc; border-radius: 16px; color: #a27794; }
+.deduct-line b, .due-summary b, .info-line { color: #5a3550; }
+.load-more { border-radius: 16px; background: #fff0f6; color: #c46992; }
+.link-btn { color: #7b7be0; }
+.link-btn.red { color: #e05e6c; }
+.detail-actions .btn { border-radius: 14px; }
+.sched-title { color: #5a3550; }
+.sched-date, .sched-breakdown { color: #b392ab; }
+.sched-amt { color: #5a3550; }
+.section-label { color: #b18dab; }
+.toast { background: rgba(94, 54, 82, 0.92); }
+.confirm-text { color: #9a7892; }
+
+/* 看板鼓励条 */
+.cheer-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 14px 16px;
+  border: 1px solid #ffe7f1;
+  border-radius: 24px;
+  background: linear-gradient(135deg, #fff0f6 0%, #f2ecff 58%, #e9fbf5 100%);
+  box-shadow: 0 8px 22px rgba(255, 143, 182, 0.14);
+}
+.cheer-mascot { flex: none; font-size: 34px; line-height: 1; animation: floaty 3s ease-in-out infinite; }
+.cheer-bubble { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cheer-bubble b { font-size: 14px; color: #7b4a68; }
+.cheer-bubble span { font-size: 12px; line-height: 1.6; color: #a27794; }
+
+@keyframes floaty {
+  50% { transform: translateY(-3px); }
+}
+
+/* 此刻全部还清 */
+.payoff-card {
+  border-color: #ffe4ef;
+  background: linear-gradient(160deg, #fff2f8 0%, #fffdf8 55%, #eef8ff 100%);
+}
+.payoff-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.payoff-label { font-size: 12.5px; font-weight: 700; color: #a27491; }
+.payoff-amount {
+  margin: 2px 0 4px;
+  font-size: clamp(24px, 7vw, 32px);
+  font-weight: 900;
+  letter-spacing: -0.5px;
+  color: #e0567f;
+  font-variant-numeric: tabular-nums;
+}
+.payoff-break { font-size: 11px; line-height: 1.7; color: #b08fa5; font-variant-numeric: tabular-nums; }
+.payoff-cash { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.payoff-card .kv { background: #fff; border: 1px solid #ffe9f3; }
+.payoff-kv { background: #fff0f6 !important; }
+
+/* 现金收支 */
+.cash-hero {
+  border-color: #ffe4ef;
+  background: linear-gradient(160deg, #fff0f6 0%, #fffaf2 55%, #eef8ff 100%);
+}
+.cash-hero-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.cash-hero-label { display: block; margin-bottom: 4px; font-size: 12px; color: #b08fa5; }
+.cash-hero-value {
+  display: block;
+  font-size: clamp(26px, 7.5vw, 34px);
+  font-weight: 900;
+  letter-spacing: -0.5px;
+  color: #5a3550;
+  font-variant-numeric: tabular-nums;
+}
+.cash-month-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.cash-month-grid .kv { padding: 9px 10px; background: #fff; border: 1px solid #ffe9f3; }
+.cash-chart { display: flex; align-items: flex-end; gap: 8px; height: 120px; padding-top: 4px; }
+.chart-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; min-width: 0; }
+.chart-bars { flex: 1; display: flex; align-items: flex-end; justify-content: center; gap: 4px; width: 100%; min-height: 0; }
+.chart-bar { display: block; width: 11px; max-width: 34%; min-height: 4px; border-radius: 999px 999px 5px 5px; }
+.chart-bar.income { background: linear-gradient(180deg, #9fe3cc, #5cc8a9); }
+.chart-bar.expense { background: linear-gradient(180deg, #ffb0c9, #ff8fb6); }
+.chart-month { font-size: 10.5px; color: #b393ac; }
+.chart-legend { display: flex; justify-content: center; gap: 14px; margin-top: 8px; font-size: 11px; color: #b393ac; }
+.chart-legend .dot { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 999px; }
+.dot.income { background: #5cc8a9; }
+.dot.expense { background: #ff8fb6; }
+
+.cash-list { padding: 4px 16px; }
+.cash-row { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px solid #fbeef5; }
+.cash-row:last-child { border-bottom: 0; }
+.cash-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 14px;
+  background: #fff0f6;
+  font-size: 18px;
+}
+.cash-icon.income { background: #e8fbf3; }
+.cash-main { flex: 1; min-width: 0; }
+.cash-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #5a3550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cash-note { font-size: 11.5px; font-weight: 500; color: #b393ac; }
+.cash-date { margin-top: 2px; font-size: 11px; color: #b393ac; font-variant-numeric: tabular-nums; }
+.cash-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.cash-amount { font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cash-amount.income { color: #2f9b75; }
+.cash-amount.expense { color: #e0567f; }
+.cash-actions { display: flex; gap: 8px; }
+
+@media (max-width: 359px) {
+  .tab { gap: 2px; font-size: 10.5px; }
+  .tab span:first-child { font-size: 13px; }
+  .cash-chart { gap: 5px; }
+  .chart-bar { width: 9px; }
 }

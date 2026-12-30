@@ -5,7 +5,9 @@ import {
   buildSchedule,
   classifyRate,
   debtStats,
+  payoffDetails,
   portfolio,
+  cashSummary,
   priorityList,
   simulateExtra,
   withPaidHistory,
@@ -168,4 +170,70 @@ test('日期天数差', () => {
   assert.equal(daysBetween('2026-12-31', '2027-01-01'), 1);
   assert.equal(daysBetween('2026-12-31', '2026-12-31'), 0);
   assert.equal(daysBetween('2026-12-01', '2026-12-31'), 30);
+});
+
+test('此刻结清：剩余本金 + 按日折算的已产生利息 + 手续费', () => {
+  const d = debt({ settleFee: 300 });
+  const p = payoffDetails(d, '2026-01-05');
+  const days = daysBetween('2025-12-15', '2026-01-05');
+  const expected = 12000 * 0.12 / 365 * days;
+  assert.equal(days, 21);
+  assert.equal(p.principal, 12000);
+  assert.ok(p.accruedInterest > 82 && p.accruedInterest < 83);
+  assert.ok(Math.abs(p.accruedInterest - expected) < 0.02);
+  assert.equal(p.fee, 300);
+  assert.ok(Math.abs(p.total - (p.principal + p.accruedInterest + p.fee)) < 0.011);
+});
+
+test('此刻结清：逾期期数计入已产生利息，已结清为 0', () => {
+  const d = debt();
+  const st = debtStats(d, {}, '2026-02-20');
+  const p = st.payoff;
+  const firstTwo = st.schedule[0].interest + st.schedule[1].interest;
+  // 1、2 期已逾期；第 3 期按 2026-02-15 到 02-20 的 5 天折算
+  assert.ok(p.accruedInterest > firstTwo);
+  assert.ok(p.accruedInterest < firstTwo + st.schedule[2].interest + 0.01);
+  assert.ok(p.total > p.principal && p.total < p.principal + st.remainingInterest + 0.01);
+  const closed = debt({ settleFee: 300 });
+  closed.payments = withPaidHistory(closed, 12, 'test');
+  assert.equal(payoffDetails(closed, '2026-06-01').total, 0);
+});
+
+test('汇总：此刻全部还清含应计利息与手续费', () => {
+  const a = debt({ id: 'a', settleFee: 300 });
+  const b = debt({ id: 'b', principal: 5000, annualRate: 4, termMonths: 5, startDate: '2026-02-15', settleFee: 80 });
+  const ps = portfolio([a, b], { today: '2026-01-05' });
+  const expected = ps.stats.reduce((sum, x) => sum + x.stats.payoff.total, 0);
+  assert.ok(Math.abs(ps.payoffNow - expected) < 0.02);
+  assert.ok(Math.abs(ps.payoffNow - (ps.remainingPrincipal + ps.payoffAccrued + ps.payoffFee)) < 0.02);
+  assert.equal(ps.payoffFee, 380);
+  assert.deepEqual(ps.byLevel, { low: 1, mid: 1, high: 0 });
+});
+
+test('现金收支：余额、月度汇总与月份排序', () => {
+  const list = [
+    { id: '1', type: 'income', amount: 5000, category: 'salary', date: '2026-03-10' },
+    { id: '2', type: 'expense', amount: 800, category: 'food', date: '2026-03-12' },
+    { id: '3', type: 'income', amount: 300, category: 'bonus', date: '2026-02-01' },
+    { id: '4', type: 'expense', amount: 2000, category: 'rent', date: '2025-12-05' },
+    { id: '5', type: 'expense', amount: 0, category: 'other', date: '2026-03-13' },
+    null,
+  ];
+  const c = cashSummary(list, { today: '2026-03-20', initialCash: 1000 });
+  assert.equal(c.initialCash, 1000);
+  assert.equal(c.balance, 3500);
+  assert.equal(c.totalIncome, 5300);
+  assert.equal(c.totalExpense, 2800);
+  assert.equal(c.monthIncome, 5000);
+  assert.equal(c.monthExpense, 800);
+  assert.equal(c.monthNet, 4200);
+  assert.deepEqual(c.months.map((m) => m.month), ['2025-12', '2026-02', '2026-03']);
+  assert.deepEqual(c.months[2], { month: '2026-03', income: 5000, expense: 800 });
+});
+
+test('现金收支：空数据和负期初余额', () => {
+  const c = cashSummary([], { today: '2026-03-20', initialCash: -500 });
+  assert.equal(c.balance, -500);
+  assert.equal(c.monthNet, 0);
+  assert.deepEqual(c.months, []);
 });

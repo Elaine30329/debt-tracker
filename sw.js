@@ -1,4 +1,4 @@
-const CACHE_NAME = 'qingsong-debt-v1';
+const CACHE_NAME = 'qingsong-debt-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -10,6 +10,7 @@ const ASSETS = [
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './icons/apple-touch-icon.png',
 ];
 
 self.addEventListener('install', (event) => {

@@ -219,7 +219,47 @@ export function buildSchedule(debt) {
   };
 }
 
-export function debtStats(debt, thresholds = {}) {
+/**
+ * 此刻一次性结清需要多少：
+ * 剩余本金 + 已产生利息（已到期未付的各期利息 + 下一期按已过天数折算）
+ * + 提前结清手续费（debt.settleFee，可选）。
+ * 按日计息口径：年利率 ÷ 365 × 剩余本金 × 天数，折算部分不超过下一期利息。
+ */
+function computePayoff(debt, schedule, today) {
+  const remaining = round2(schedule.remainingPrincipal);
+  const fee = round2(Math.max(0, Number(debt && debt.settleFee) || 0));
+  if (remaining <= 0.005) {
+    return { principal: 0, accruedInterest: 0, fee: 0, total: 0 };
+  }
+  const annualRate = Math.max(0, Number(debt && debt.annualRate) || 0);
+  const dailyRate = annualRate / 100 / 365;
+  let accrued = 0;
+  let next = null;
+  for (const p of schedule.periods) {
+    if (p.paid) continue;
+    if (p.dueDate < today) accrued += p.interest;
+    else if (!next) next = p;
+  }
+  if (next && dailyRate > 0) {
+    const prev = schedule.periods.find((p) => p.no === next.no - 1);
+    const refDate = prev ? prev.dueDate : addMonths(next.dueDate, -1);
+    const days = Math.max(0, Math.min(45, daysBetween(refDate, today)));
+    if (days > 0) accrued += Math.min(next.interest, remaining * dailyRate * days);
+  }
+  accrued = round2(accrued);
+  return {
+    principal: remaining,
+    accruedInterest: accrued,
+    fee,
+    total: round2(remaining + accrued + fee),
+  };
+}
+
+export function payoffDetails(debt, today = todayStr()) {
+  return computePayoff(debt, buildSchedule(debt), today);
+}
+
+export function debtStats(debt, thresholds = {}, today = todayStr()) {
   const s = buildSchedule(debt);
   const paidPeriods = s.periods.filter((p) => p.paid);
   const unpaidPeriods = s.periods.filter((p) => !p.paid);
@@ -239,6 +279,7 @@ export function debtStats(debt, thresholds = {}) {
     closed: s.remainingPrincipal <= 0.005 && unpaidPeriods.length === 0,
     next: unpaidPeriods[0] || null,
     last: s.periods[s.periods.length - 1] || null,
+    payoff: computePayoff(debt, s, today),
   };
 }
 
@@ -261,6 +302,9 @@ export function portfolio(debts, { today = todayStr(), thresholds = {} } = {}) {
   let remainingPrincipal = 0;
   let paidInterest = 0;
   let remainingInterest = 0;
+  let payoffNow = 0;
+  let payoffAccrued = 0;
+  let payoffFee = 0;
   let maxRemainingPeriods = 0;
   const byLevel = { low: 0, mid: 0, high: 0 };
   const overdue = [];
@@ -269,13 +313,16 @@ export function portfolio(debts, { today = todayStr(), thresholds = {} } = {}) {
   const stats = [];
 
   for (const debt of list) {
-    const st = debtStats(debt, thresholds);
+    const st = debtStats(debt, thresholds, today);
     stats.push({ debt, stats: st });
     totalDebt = round2(totalDebt + (Number(debt.principal) || 0));
     paidPrincipal = round2(paidPrincipal + st.paidPrincipal);
     remainingPrincipal = round2(remainingPrincipal + st.remainingPrincipal);
     paidInterest = round2(paidInterest + st.paidInterest);
     remainingInterest = round2(remainingInterest + st.remainingInterest);
+    payoffNow = round2(payoffNow + st.payoff.total);
+    payoffAccrued = round2(payoffAccrued + st.payoff.accruedInterest);
+    payoffFee = round2(payoffFee + st.payoff.fee);
     maxRemainingPeriods = Math.max(maxRemainingPeriods, st.remainingPeriods);
     if (!st.closed) byLevel[st.level] += 1;
     for (const p of st.unpaidPeriods) {
@@ -291,6 +338,9 @@ export function portfolio(debts, { today = todayStr(), thresholds = {} } = {}) {
     remainingPrincipal,
     paidInterest,
     remainingInterest,
+    payoffNow,
+    payoffAccrued,
+    payoffFee,
     maxRemainingPeriods,
     debtCount: list.length,
     openCount: stats.filter((x) => !x.stats.closed).length,
@@ -300,6 +350,46 @@ export function portfolio(debts, { today = todayStr(), thresholds = {} } = {}) {
     nextMonth: summarizeDue(nextMonthDue),
     overdue: summarizeDue(overdue),
     stats,
+  };
+}
+
+/** 现金收支汇总：余额 = 期初余额 + 总收入 - 总支出。 */
+export function cashSummary(transactions, { today = todayStr(), initialCash = 0 } = {}) {
+  const list = Array.isArray(transactions) ? transactions : [];
+  const currentMonth = monthKey(today);
+  const start = round2(Number(initialCash) || 0);
+  let totalIncome = 0;
+  let totalExpense = 0;
+  let monthIncome = 0;
+  let monthExpense = 0;
+  const monthly = new Map();
+
+  for (const t of list) {
+    const amount = round2(Math.max(0, Number(t && t.amount) || 0));
+    if (amount <= 0) continue;
+    const isIncome = t.type === 'income';
+    if (isIncome) totalIncome += amount;
+    else totalExpense += amount;
+    const mk = monthKey(t.date);
+    if (!monthly.has(mk)) monthly.set(mk, { month: mk, income: 0, expense: 0 });
+    const bucket = monthly.get(mk);
+    if (isIncome) bucket.income = round2(bucket.income + amount);
+    else bucket.expense = round2(bucket.expense + amount);
+    if (mk === currentMonth) {
+      if (isIncome) monthIncome += amount;
+      else monthExpense += amount;
+    }
+  }
+
+  return {
+    initialCash: start,
+    balance: round2(start + totalIncome - totalExpense),
+    totalIncome: round2(totalIncome),
+    totalExpense: round2(totalExpense),
+    monthIncome: round2(monthIncome),
+    monthExpense: round2(monthExpense),
+    monthNet: round2(monthIncome - monthExpense),
+    months: Array.from(monthly.values()).sort((a, b) => a.month.localeCompare(b.month)),
   };
 }
 

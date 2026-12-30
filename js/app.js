@@ -1,5 +1,5 @@
 import * as E from './engine.js';
-import { demoDebts } from './demo.js';
+import { demoDebts, demoCash } from './demo.js';
 
 const STORAGE_KEY = 'qingsong-debt-v1';
 
@@ -25,7 +25,29 @@ const LEVELS = {
   high: { label: '高息', icon: '⚡', color: '#cf4a43', soft: '#fdeceb' },
 };
 
-const TABS = ['board', 'debts', 'payments', 'reminders', 'advice'];
+const CASH_CATEGORIES = {
+  income: [
+    { key: 'salary', label: '工资', icon: '💼' },
+    { key: 'bonus', label: '奖金', icon: '🎁' },
+    { key: 'side', label: '兼职', icon: '🛠️' },
+    { key: 'invest', label: '理财', icon: '📈' },
+    { key: 'transfer', label: '转入', icon: '🔄' },
+    { key: 'other', label: '其他', icon: '✨' },
+  ],
+  expense: [
+    { key: 'food', label: '餐饮', icon: '🍚' },
+    { key: 'transport', label: '交通', icon: '🚌' },
+    { key: 'rent', label: '房租', icon: '🏠' },
+    { key: 'daily', label: '日用', icon: '🧴' },
+    { key: 'fun', label: '娱乐', icon: '🎮' },
+    { key: 'health', label: '医疗', icon: '💊' },
+    { key: 'study', label: '学习', icon: '📚' },
+    { key: 'repay', label: '还款', icon: '💳' },
+    { key: 'other', label: '其他', icon: '✨' },
+  ],
+};
+
+const TABS = ['board', 'debts', 'payments', 'cash', 'reminders', 'advice'];
 
 const SORTS = {
   input: '输入顺序',
@@ -91,11 +113,11 @@ function typeMeta(type) {
 /* ---------------- 数据存取 ---------------- */
 
 function defaultSettings() {
-  return { remindDays: 7, extraMonthly: 500, strategy: 'avalanche', sort: 'input', thresholds: { low: 8, high: 15 } };
+  return { remindDays: 7, extraMonthly: 500, strategy: 'avalanche', sort: 'input', initialCash: 0, thresholds: { low: 8, high: 15 } };
 }
 
 function defaultState() {
-  return { version: 1, debts: [], settings: defaultSettings(), meta: { savedAt: null, backupAt: null } };
+  return { version: 2, debts: [], cash: [], settings: defaultSettings(), meta: { savedAt: null, backupAt: null } };
 }
 
 function safeDate(value, fallback = E.todayStr()) {
@@ -155,8 +177,26 @@ function normalizeDebt(d) {
     method: METHODS[d.method] ? d.method : 'equal_payment',
     startDate: safeDate(d.startDate),
     note: String(d.note || '').slice(0, 60),
+    settleFee: E.round2(Math.max(0, Math.min(1e9, Number(d.settleFee) || 0))),
     payments: Array.isArray(d.payments) ? d.payments.map(normalizePayment).filter(Boolean) : [],
     createdAt: String(d.createdAt || new Date().toISOString()),
+  };
+}
+
+function normalizeCash(t) {
+  if (!t || typeof t !== 'object') return null;
+  const amount = E.round2(Math.max(0, Math.min(1e12, Number(t.amount) || 0)));
+  if (!(amount > 0)) return null;
+  const type = t.type === 'income' ? 'income' : 'expense';
+  const allowed = CASH_CATEGORIES[type].some((c) => c.key === t.category);
+  return {
+    id: String(t.id || uid('cash')),
+    type,
+    amount,
+    category: allowed ? String(t.category) : 'other',
+    date: safeDate(t.date),
+    note: String(t.note || '').slice(0, 40),
+    createdAt: String(t.createdAt || new Date().toISOString()),
   };
 }
 
@@ -178,6 +218,12 @@ function normalizeState(data) {
   const base = defaultState();
   if (!data || typeof data !== 'object') return base;
   const debts = uniqueIds((Array.isArray(data.debts) ? data.debts : []).map(normalizeDebt).filter(Boolean));
+  const cash = (Array.isArray(data.cash) ? data.cash : []).map(normalizeCash).filter(Boolean);
+  const cashSeen = new Set();
+  for (const t of cash) {
+    if (cashSeen.has(t.id)) t.id = uid('cash');
+    cashSeen.add(t.id);
+  }
   const incoming = data.settings && typeof data.settings === 'object' ? data.settings : {};
   const settings = { ...base.settings, ...incoming };
   const thresholds = settings.thresholds && typeof settings.thresholds === 'object' ? settings.thresholds : {};
@@ -190,13 +236,14 @@ function normalizeState(data) {
   }
   settings.remindDays = [3, 7, 14, 30].includes(Number(settings.remindDays)) ? Number(settings.remindDays) : 7;
   settings.extraMonthly = Math.max(0, Math.min(1e9, Number(settings.extraMonthly) || 0));
+  settings.initialCash = Math.max(-1e12, Math.min(1e12, Number(settings.initialCash) || 0));
   settings.strategy = settings.strategy === 'snowball' ? 'snowball' : 'avalanche';
   settings.sort = SORTS[settings.sort] ? settings.sort : 'input';
   const meta = {
     savedAt: data.meta && data.meta.savedAt ? String(data.meta.savedAt) : null,
     backupAt: data.meta && data.meta.backupAt ? String(data.meta.backupAt) : null,
   };
-  return { version: 1, debts, settings, meta };
+  return { version: 2, debts, cash, settings, meta };
 }
 
 function loadState() {
@@ -249,10 +296,11 @@ function progressOf(item) {
 }
 
 function sortedDebts() {
+  const today = E.todayStr();
   const items = state.debts.map((debt, index) => ({
     debt,
     index,
-    stats: E.debtStats(debt, state.settings.thresholds),
+    stats: E.debtStats(debt, state.settings.thresholds, today),
   }));
   const sort = state.settings.sort;
   if (sort === 'remaining') items.sort((a, b) => b.stats.remainingPrincipal - a.stats.remainingPrincipal);
@@ -265,7 +313,7 @@ function sortedDebts() {
 function collectUnpaid(today) {
   const items = [];
   for (const debt of state.debts) {
-    const stats = E.debtStats(debt, state.settings.thresholds);
+    const stats = E.debtStats(debt, state.settings.thresholds, today);
     for (const p of stats.unpaidPeriods) items.push({ debt, p });
   }
   items.sort((a, b) => a.p.dueDate.localeCompare(b.p.dueDate) || String(a.debt.name).localeCompare(String(b.debt.name), 'zh'));
@@ -287,6 +335,7 @@ function render() {
   if (ui.tab === 'board') html = renderBoard(today);
   else if (ui.tab === 'debts') html = renderDebts(today);
   else if (ui.tab === 'payments') html = renderPayments(today);
+  else if (ui.tab === 'cash') html = renderCash(today);
   else if (ui.tab === 'reminders') html = renderReminders(today);
   else if (ui.tab === 'advice') html = renderAdvice(today);
   main.innerHTML = html;
@@ -301,12 +350,56 @@ function render() {
 function welcomeHtml() {
   return `
     <section class="card welcome">
-      <div class="welcome-icon" aria-hidden="true">🌱</div>
-      <h2>记录每一笔，早日上岸</h2>
-      <p>把借款本金、利率、期数记进来，自动算出每月应还、剩余利息与还款进度。<br>数据只保存在这台设备的浏览器里，记得定期导出备份。</p>
+      <div class="welcome-icon" aria-hidden="true">🐷🌱</div>
+      <h2>记录每一笔，早日上岸呀</h2>
+      <p>把借款本金、利率、期数记进来，自动算出每月应还、此刻结清金额和还款进度。<br>还能记收支、看现金余额。数据只保存在这台设备的浏览器里，记得定期导出备份。</p>
       <div class="welcome-actions">
         <button class="btn primary" type="button" data-action="add-debt">＋ 新增第一笔债务</button>
         <button class="btn soft" type="button" data-action="load-demo">载入示例数据看看</button>
+      </div>
+    </section>
+  `;
+}
+
+function cheerText(paid, total) {
+  const pct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
+  if (pct >= 100) return { pct, text: '全部还清啦，恭喜上岸 🎉' };
+  if (pct >= 80) return { pct, text: '胜利在望，再冲一小段就上岸啦 ✨' };
+  if (pct >= 50) return { pct, text: '已经过半年线，继续保持呀 🌈' };
+  if (pct >= 20) return { pct, text: '每一步都算数，慢慢来比较快 🍀' };
+  return { pct, text: '先把每一笔记清楚，就已经赢了一半 💪' };
+}
+
+function cheerHtml(ps) {
+  const cheer = cheerText(ps.paidPrincipal, ps.totalDebt);
+  return `
+    <section class="cheer-card">
+      <span class="cheer-mascot" aria-hidden="true">🐷</span>
+      <div class="cheer-bubble">
+        <b>已还本金 ${cheer.pct}%</b>
+        <span>${cheer.text}</span>
+      </div>
+    </section>
+  `;
+}
+
+function payoffCardHtml(ps, cash) {
+  const after = cash.balance - ps.payoffNow;
+  const enough = after >= 0;
+  return `
+    <section class="card payoff-card">
+      <div class="payoff-head">
+        <span class="payoff-label">💸 此刻全部还清需</span>
+        <span class="chip">含应计利息</span>
+      </div>
+      <div class="payoff-amount">${money(ps.payoffNow)}</div>
+      <div class="payoff-break">剩余本金 ${money(ps.remainingPrincipal)} ＋ 已产生利息 ${money(ps.payoffAccrued)} ＋ 结清手续费 ${money(ps.payoffFee)}</div>
+      <div class="payoff-cash">
+        <div class="kv"><span>🐷 当前现金</span><b class="blue">${money(cash.balance)}</b></div>
+        <div class="kv"><span>${enough ? '还清后还能剩' : '还清还差'}</span><b class="${enough ? 'green' : 'red'}">${money(Math.abs(after))}</b></div>
+      </div>
+      <div class="footer-row">
+        <button class="btn soft tiny" type="button" data-action="go-tab" data-tab="cash">去记一笔收支 →</button>
       </div>
     </section>
   `;
@@ -339,6 +432,13 @@ function debtRow(item, variant = 'progress') {
   const metaLeft = variant === 'progress'
     ? `📅 ${esc(debt.startDate)}`
     : (st.closed ? '已结清' : `年化 ${(Number(debt.annualRate) || 0).toFixed(2)}% · 剩 ${st.remainingPeriods} 期`);
+  const payoff = st.payoff || { principal: 0, accruedInterest: 0, fee: 0, total: 0 };
+  const settleTitle = `剩余本金 ${money(payoff.principal)} + 已产生利息 ${money(payoff.accruedInterest)} + 结清手续费 ${money(payoff.fee)}`;
+  const settleLine = st.closed
+    ? `<span class="settle-line closed"><span>🎉 已结清，不用再还啦</span></span>`
+    : `<span class="settle-line" title="${esc(settleTitle)}">
+         <span>💸 此刻结清</span><b>${money(payoff.total)}</b>
+       </span>`;
   return `
     <button class="debt-row" type="button" data-action="open-debt" data-id="${esc(debt.id)}">
       <span class="level-bar" style="background:${lv.color}"></span>
@@ -352,6 +452,7 @@ function debtRow(item, variant = 'progress') {
           <span class="pct">${pct}%</span>
           <span class="progress"><i style="width:${Math.max(2, pct)}%;background:${lv.color}"></i></span>
         </span>
+        ${settleLine}
       </span>
     </button>
   `;
@@ -363,6 +464,7 @@ function renderBoard(today) {
   if (!state.debts.length) return welcomeHtml() + backupCardHtml();
 
   const rows = sortedDebts();
+  const cash = E.cashSummary(state.cash, { today, initialCash: state.settings.initialCash });
   const metrics = [
     ['总债务', money(ps.totalDebt), 'blue'],
     ['已还本金', money(ps.paidPrincipal), 'green'],
@@ -383,6 +485,7 @@ function renderBoard(today) {
     `<option value="${k}" ${state.settings.sort === k ? 'selected' : ''}>${label}</option>`).join('');
 
   return `
+    ${cheerHtml(ps)}
     <section class="card">
       <div class="card-head"><h2>📊 总览</h2><span class="chip">${state.debts.length} 笔</span></div>
       <div class="metrics">${metrics}</div>
@@ -391,6 +494,7 @@ function renderBoard(today) {
       ${dueCard('本月应还', 'due-blue', ps.thisMonth)}
       ${dueCard('下月应还', '', ps.nextMonth)}
     </div>
+    ${payoffCardHtml(ps, cash)}
     ${ps.overdue.count ? `
       <button class="overdue-banner" type="button" data-action="go-tab" data-tab="payments">
         <span>⚠️ 已逾期 ${ps.overdue.count} 笔，共 ${money(ps.overdue.total)}</span><span>去还款 →</span>
@@ -501,6 +605,226 @@ function renderPayments(today) {
   `;
 }
 
+/* ---------------- 现金收支 ---------------- */
+
+function cashCat(type, key) {
+  const list = CASH_CATEGORIES[type] || CASH_CATEGORIES.expense;
+  return list.find((c) => c.key === key) || list[list.length - 1];
+}
+
+function renderCashChart(summary, today) {
+  const months = [];
+  for (let i = 5; i >= 0; i -= 1) {
+    const mk = E.monthKey(E.addMonths(today, -i));
+    const found = summary.months.find((m) => m.month === mk);
+    months.push(found || { month: mk, income: 0, expense: 0 });
+  }
+  const max = Math.max(1, ...months.flatMap((m) => [m.income, m.expense]));
+  return `
+    <div class="cash-chart" role="img" aria-label="近 6 个月收支柱状图">
+      ${months.map((m) => `
+        <div class="chart-col">
+          <div class="chart-bars">
+            <i class="chart-bar income" style="height:${Math.max(4, Math.round((m.income / max) * 100))}%"></i>
+            <i class="chart-bar expense" style="height:${Math.max(4, Math.round((m.expense / max) * 100))}%"></i>
+          </div>
+          <span class="chart-month">${Number(m.month.slice(5))}月</span>
+        </div>`).join('')}
+    </div>
+    <div class="chart-legend"><span><i class="dot income"></i>收入</span><span><i class="dot expense"></i>支出</span></div>
+  `;
+}
+
+function cashRowHtml(t) {
+  const cat = cashCat(t.type, t.category);
+  const isIncome = t.type === 'income';
+  return `
+    <div class="cash-row">
+      <span class="cash-icon ${isIncome ? 'income' : 'expense'}">${cat.icon}</span>
+      <div class="cash-main">
+        <div class="cash-title">${cat.label}${t.note ? ` <span class="cash-note">· ${esc(t.note)}</span>` : ''}</div>
+        <div class="cash-date">${esc(t.date)}</div>
+      </div>
+      <div class="cash-side">
+        <b class="cash-amount ${isIncome ? 'income' : 'expense'}">${isIncome ? '+' : '-'}${money(t.amount)}</b>
+        <div class="cash-actions">
+          <button class="link-btn" type="button" data-action="edit-cash" data-id="${esc(t.id)}">编辑</button>
+          <button class="link-btn red" type="button" data-action="delete-cash" data-id="${esc(t.id)}">删除</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderCash(today) {
+  const summary = E.cashSummary(state.cash, { today, initialCash: state.settings.initialCash });
+  const groups = new Map();
+  for (const t of state.cash) {
+    const mk = E.monthKey(t.date);
+    if (!groups.has(mk)) groups.set(mk, []);
+    groups.get(mk).push(t);
+  }
+  const months = Array.from(groups.keys()).sort((a, b) => b.localeCompare(a));
+  const monthBlocks = months.map((mk) => {
+    const items = groups.get(mk).slice().sort((a, b) =>
+      String(b.date).localeCompare(String(a.date)) || String(b.id).localeCompare(String(a.id)));
+    const m = summary.months.find((x) => x.month === mk) || { income: 0, expense: 0 };
+    return `
+      <div class="group-title"><span>${fmtMonth(mk)}</span><span>收入 ${money(m.income)} · 支出 ${money(m.expense)}</span></div>
+      <section class="card cash-list">${items.map(cashRowHtml).join('')}</section>
+    `;
+  }).join('');
+  return `
+    <div class="page-head">
+      <h1>现金收支</h1>
+      <button class="btn primary tiny" type="button" data-action="add-cash">＋ 记一笔</button>
+    </div>
+    <section class="card cash-hero">
+      <div class="cash-hero-top">
+        <div>
+          <span class="cash-hero-label">🐷 当前现金</span>
+          <b class="cash-hero-value">${money(summary.balance)}</b>
+        </div>
+        <button class="btn soft tiny" type="button" data-action="edit-initial-cash">期初 ${money(summary.initialCash)} ✏️</button>
+      </div>
+      <div class="cash-month-grid">
+        <div class="kv"><span>本月收入</span><b class="green">${money(summary.monthIncome)}</b></div>
+        <div class="kv"><span>本月支出</span><b class="red">${money(summary.monthExpense)}</b></div>
+        <div class="kv"><span>本月结余</span><b class="${summary.monthNet >= 0 ? 'blue' : 'red'}">${money(summary.monthNet)}</b></div>
+      </div>
+      <div class="hint" style="margin:8px 2px 0">当前现金 = 期初余额 ＋ 全部收入 − 全部支出</div>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>📊 近 6 个月收支</h2><span class="chip">收入 vs 支出</span></div>
+      ${renderCashChart(summary, today)}
+    </section>
+    ${monthBlocks || `<section class="card"><div class="empty"><span class="empty-icon">🧾</span>还没有收支记录<br>点右上角「＋ 记一笔」开始记吧</div></section>`}
+  `;
+}
+
+function cashCatOptions(type, selected) {
+  return (CASH_CATEGORIES[type] || CASH_CATEGORIES.expense)
+    .map((c) => `<option value="${c.key}" ${c.key === selected ? 'selected' : ''}>${c.icon} ${c.label}</option>`)
+    .join('');
+}
+
+function openCashForm(entry) {
+  const editing = !!entry;
+  const t = entry || { type: 'expense', category: 'food', amount: '', date: E.todayStr(), note: '' };
+  openSheet(`
+    <form class="sheet" id="cash-form" novalidate>
+      <div class="sheet-head">
+        <h2>${editing ? '编辑收支' : '记一笔'}</h2>
+        <button type="button" class="icon-btn" data-action="close-modal" aria-label="关闭">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="field-grid">
+          <label class="field"><span>类型</span>
+            <select id="c-type">
+              <option value="expense" ${t.type === 'expense' ? 'selected' : ''}>支出</option>
+              <option value="income" ${t.type === 'income' ? 'selected' : ''}>收入</option>
+            </select>
+          </label>
+          <label class="field"><span>分类</span>
+            <select id="c-cat">${cashCatOptions(t.type, t.category)}</select>
+          </label>
+        </div>
+        <div class="field-grid">
+          <label class="field"><span>金额（元）</span>
+            <input id="c-amount" type="number" inputmode="decimal" step="0.01" min="0.01" placeholder="0.00" value="${t.amount === '' ? '' : esc(t.amount)}">
+          </label>
+          <label class="field"><span>日期</span>
+            <input id="c-date" type="date" value="${esc(t.date || E.todayStr())}">
+          </label>
+        </div>
+        <label class="field"><span>备注（可选）</span>
+          <input id="c-note" maxlength="40" placeholder="如：工资、房租、买菜" value="${esc(t.note || '')}">
+        </label>
+        <div class="form-error" id="c-error" role="alert"></div>
+      </div>
+      <div class="sheet-actions">
+        <button type="button" class="btn ghost" data-action="close-modal">取消</button>
+        <button type="submit" class="btn primary">${editing ? '保存修改' : '保存'}</button>
+      </div>
+    </form>
+  `);
+  const form = $('#cash-form');
+  if (!form) return;
+  const typeSel = $('#c-type');
+  if (typeSel) {
+    typeSel.addEventListener('change', () => {
+      const catSel = $('#c-cat');
+      if (catSel) catSel.innerHTML = cashCatOptions(typeSel.value, '');
+    });
+  }
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const type = typeSel ? typeSel.value : 'expense';
+    const category = $('#c-cat').value;
+    const amount = readNumberInput('#c-amount');
+    const date = $('#c-date').value;
+    const note = String($('#c-note').value || '').trim();
+    const errors = [];
+    if (!(amount > 0)) errors.push('金额需大于 0');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) errors.push('请选择日期');
+    if (!CASH_CATEGORIES[type].some((c) => c.key === category)) errors.push('请选择分类');
+    if (errors.length) {
+      const err = $('#c-error');
+      if (err) err.textContent = errors.join('；');
+      return;
+    }
+    const fields = { type, category, amount: E.round2(amount), date, note };
+    if (editing) {
+      Object.assign(entry, fields);
+    } else {
+      state.cash.push({ id: uid('cash'), ...fields, createdAt: new Date().toISOString() });
+    }
+    save();
+    render();
+    closeSheet();
+    toast(editing ? '已保存修改' : `已记下${type === 'income' ? '收入' : '支出'}`);
+  });
+}
+
+function openInitialCashForm() {
+  openSheet(`
+    <form class="sheet" id="initial-cash-form" novalidate>
+      <div class="sheet-head">
+        <h2>期初余额</h2>
+        <button type="button" class="icon-btn" data-action="close-modal" aria-label="关闭">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="info-line">🐷 开始记账前手头已有的现金，可填 0 或负数调整</div>
+        <label class="field"><span>期初余额（元）</span>
+          <input id="ic-amount" type="number" inputmode="decimal" step="0.01" value="${esc(state.settings.initialCash || 0)}">
+        </label>
+        <div class="form-error" id="ic-error" role="alert"></div>
+      </div>
+      <div class="sheet-actions">
+        <button type="button" class="btn ghost" data-action="close-modal">取消</button>
+        <button type="submit" class="btn primary">保存</button>
+      </div>
+    </form>
+  `);
+  const form = $('#initial-cash-form');
+  if (!form) return;
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const raw = String($('#ic-amount').value || '').trim();
+    const value = raw === '' ? 0 : Number(raw);
+    if (!Number.isFinite(value) || Math.abs(value) > 1e9) {
+      const err = $('#ic-error');
+      if (err) err.textContent = '请输入有效的金额';
+      return;
+    }
+    state.settings.initialCash = E.round2(value);
+    save();
+    render();
+    closeSheet();
+    toast('期初余额已更新');
+  });
+}
+
 function renderReminders(today) {
   const days = state.settings.remindDays;
   const unpaid = collectUnpaid(today);
@@ -570,6 +894,7 @@ function renderAdvice(today) {
   }
   const strategy = state.settings.strategy;
   const extra = state.settings.extraMonthly;
+  const cash = E.cashSummary(state.cash, { today, initialCash: state.settings.initialCash });
   const base = E.simulateExtra(state.debts, 0, strategy, today);
   const plan = E.simulateExtra(state.debts, extra, strategy, today);
   const ranking = E.priorityList(state.debts, strategy, thresholds);
@@ -597,7 +922,10 @@ function renderAdvice(today) {
         <div class="kv"><span>剩余利息（按计划）</span><b class="amber">${money(ps.remainingInterest)}</b></div>
         <div class="kv"><span>高息债务</span><b class="${high.length ? 'red' : 'green'}">${high.length} 笔 · ${money(highTotal)}</b></div>
         <div class="kv"><span>高息债务剩余利息</span><b class="${high.length ? 'red' : 'ink'}">${money(highInterest)}</b></div>
+        <div class="kv"><span>💸 此刻全部还清</span><b class="red">${money(ps.payoffNow)}</b></div>
+        <div class="kv"><span>🐷 当前现金</span><b class="blue">${money(cash.balance)}</b></div>
       </div>
+      ${cash.balance >= ps.payoffNow ? '<div class="tip-card" style="margin-top:10px;margin-bottom:0">🎉 按现在的现金，已经够一次性还清全部债务啦！</div>' : ''}
     </section>
     ${high.length ? `<div class="tip-card">⚡ 有 ${high.length} 笔高息债务（年化 ≥ ${thresholds.high}%）。优先还它们，每少欠一天就少付一天高息。</div>` : ''}
     <section class="card">
@@ -723,9 +1051,14 @@ function openDebtForm(debt = null) {
             <input id="f-start" type="date" value="${esc(d.startDate || '')}">
           </label>
         </div>
-        ${isEdit ? '' : `<label class="field"><span>已还期数（从第 1 期起，可选）</span>
-          <input id="f-paid" type="number" inputmode="numeric" step="1" min="0" max="600" placeholder="0" value="0">
-        </label>`}
+        <div class="field-grid ${isEdit ? 'one' : ''}">
+          ${isEdit ? '' : `<label class="field"><span>已还期数（可选）</span>
+            <input id="f-paid" type="number" inputmode="numeric" step="1" min="0" max="600" placeholder="0" value="0">
+          </label>`}
+          <label class="field"><span>提前结清手续费（元，可选）</span>
+            <input id="f-settle" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0" value="${esc(d.settleFee ?? 0)}">
+          </label>
+        </div>
         <label class="field"><span>备注（可选）</span>
           <input id="f-note" maxlength="40" placeholder="如：招商银行 · 尾号 1234" value="${esc(d.note || '')}">
         </label>
@@ -755,6 +1088,10 @@ function openDebtForm(debt = null) {
       startDate: $('#f-start').value,
       note: String($('#f-note').value || '').trim(),
       paid: paidRaw === '' ? 0 : Number(paidRaw),
+      settleFee: (() => {
+        const raw = String($('#f-settle').value || '').trim();
+        return raw === '' ? 0 : Number(raw);
+      })(),
     };
   };
 
@@ -768,14 +1105,19 @@ function openDebtForm(debt = null) {
     }
     const preview = {
       id: 'preview', principal: f.principal, annualRate: f.annualRate,
-      termMonths: Math.floor(f.termMonths), method: f.method, startDate: f.startDate || E.todayStr(), payments: [],
+      termMonths: Math.floor(f.termMonths), method: f.method, startDate: f.startDate || E.todayStr(),
+      settleFee: E.round2(f.settleFee || 0), payments: [],
     };
+    if (f.paid > 0) preview.payments = E.withPaidHistory(preview, Math.floor(f.paid), 'preview');
     const sched = E.buildSchedule(preview);
-    const first = sched.periods[0];
+    const nextUnpaid = sched.periods.find((p) => !p.paid);
+    const first = nextUnpaid || sched.periods[0];
     const last = sched.periods[sched.periods.length - 1];
+    const payoff = E.payoffDetails(preview, E.todayStr());
     const each = f.method === 'equal_principal' ? '首期约' : '每期约';
     box.innerHTML = `${each} <b>${money(first ? first.payment : 0)}</b>（${METHODS[f.method].label}）<br>
-      总利息约 <b>${money(sched.totalInterest)}</b> · 预计 <b>${fmtMonth(last ? last.dueDate : '')}</b> 结清`;
+      总利息约 <b>${money(sched.totalInterest)}</b> · 预计 <b>${fmtMonth(last ? last.dueDate : '')}</b> 结清<br>
+      此刻一次性结清约 <b>${money(payoff.total)}</b>`;
   };
 
   form.addEventListener('input', updatePreview);
@@ -790,6 +1132,7 @@ function openDebtForm(debt = null) {
     if (!(f.principal > 0)) errors.push('借款本金需大于 0');
     if (!(f.annualRate >= 0 && f.annualRate <= 100)) errors.push('年利率应在 0–100 之间');
     if (!(f.termMonths >= 1 && f.termMonths <= 600)) errors.push('总期数应在 1–600 之间');
+    if (!(f.settleFee >= 0)) errors.push('提前结清手续费不能为负数');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(f.startDate)) errors.push('请选择首期还款日');
     if (!isEdit && !(f.paid >= 0 && f.paid <= f.termMonths)) errors.push('已还期数应在 0 到总期数之间');
     if (errors.length) {
@@ -804,6 +1147,7 @@ function openDebtForm(debt = null) {
         name: f.name, type: f.type, method: f.method,
         principal: E.round2(f.principal), annualRate: E.round2(f.annualRate),
         termMonths: Math.floor(f.termMonths), startDate: f.startDate, note: f.note,
+        settleFee: E.round2(f.settleFee),
       });
       save();
       toast('已保存修改');
@@ -812,6 +1156,7 @@ function openDebtForm(debt = null) {
         id: uid('debt'), name: f.name, type: f.type, method: f.method,
         principal: E.round2(f.principal), annualRate: E.round2(f.annualRate),
         termMonths: Math.floor(f.termMonths), startDate: f.startDate, note: f.note,
+        settleFee: E.round2(f.settleFee),
         payments: [], createdAt: new Date().toISOString(),
       };
       if (f.paid > 0) item.payments = E.withPaidHistory(item, Math.floor(f.paid), uid('hist'));
@@ -1075,7 +1420,7 @@ function openDebtDetail(debtId) {
   ui.detailId = debtId;
   const today = E.todayStr();
   const thresholds = state.settings.thresholds;
-  const st = E.debtStats(debt, thresholds);
+  const st = E.debtStats(debt, thresholds, today);
   const showAll = ui.showAllPeriods;
   const periods = showAll ? st.schedule : st.schedule.slice(0, 10);
   const history = debt.payments.slice().sort((a, b) =>
@@ -1090,11 +1435,14 @@ function openDebtDetail(debtId) {
       </div>
       <div class="sheet-body">
         <div class="advice-hero">
+          <div class="kv payoff-kv"><span>💸 此刻结清</span><b class="red">${money(st.payoff.total)}</b></div>
           <div class="kv"><span>剩余本金</span><b class="blue">${money(st.remainingPrincipal)}</b></div>
           <div class="kv"><span>剩余利息</span><b class="amber">${money(st.remainingInterest)}</b></div>
           <div class="kv"><span>剩余期数</span><b>${st.closed ? '已结清' : `${st.remainingPeriods} 期`}</b></div>
           <div class="kv"><span>年化利率</span><b class="${st.level === 'high' ? 'red' : ''}">${(Number(debt.annualRate) || 0).toFixed(2)}%</b></div>
+          <div class="kv"><span>已还本金</span><b>${money(st.paidPrincipal)}</b></div>
         </div>
+        <div class="hint" style="margin:8px 2px 0">💸 此刻结清 = 剩余本金 ＋ 已产生利息 ${money(st.payoff.accruedInterest)} ＋ 结清手续费 ${money(st.payoff.fee)}（估算，实际以借款机构为准）</div>
         <div class="progress-line" style="margin:12px 2px 2px">
           <span class="pct">${pct}%</span>
           <span class="progress"><i style="width:${Math.max(2, pct)}%;background:${LEVELS[st.level].color}"></i></span>
@@ -1140,9 +1488,10 @@ function downloadFile(filename, content, mime = 'application/json') {
 function exportBackup() {
   const payload = {
     app: 'qingsong-debt',
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     debts: state.debts,
+    cash: state.cash,
     settings: state.settings,
   };
   const now = new Date();
@@ -1159,18 +1508,19 @@ async function importBackupFile(file) {
     const text = await file.text();
     const data = JSON.parse(text);
     if (!data || !Array.isArray(data.debts)) throw new Error('bad-backup');
-    const incoming = normalizeState({ debts: data.debts, settings: data.settings || state.settings });
+    const incoming = normalizeState({ debts: data.debts, cash: data.cash || [], settings: data.settings || state.settings });
     confirmAction(
       '导入备份',
-      `将用备份中的 <b>${incoming.debts.length}</b> 笔债务替换当前 <b>${state.debts.length}</b> 笔数据。<br>导入前建议先导出当前数据。`,
+      `将用备份中的 <b>${incoming.debts.length}</b> 笔债务、<b>${incoming.cash.length}</b> 笔收支替换当前 <b>${state.debts.length}</b> 笔债务、<b>${state.cash.length}</b> 笔收支。<br>导入前建议先导出当前数据。`,
       '替换并导入',
       false,
       () => {
         state.debts = incoming.debts;
+        state.cash = incoming.cash;
         state.settings = incoming.settings;
         save();
         render();
-        toast(`已恢复 ${incoming.debts.length} 笔债务`);
+        toast(`已恢复 ${incoming.debts.length} 笔债务、${incoming.cash.length} 笔收支`);
       }
     );
   } catch (err) {
@@ -1181,11 +1531,13 @@ async function importBackupFile(file) {
 function clearAllData() {
   confirmAction(
     '清空所有数据',
-    '将删除全部债务与还款记录，且无法恢复。建议先导出备份。',
+    '将删除全部债务、还款记录、收支记录和期初余额，且无法恢复。建议先导出备份。',
     '确认清空',
     true,
     () => {
       state.debts = [];
+      state.cash = [];
+      state.settings.initialCash = 0;
       save();
       render();
       toast('已清空全部数据');
@@ -1196,14 +1548,16 @@ function clearAllData() {
 function loadDemo() {
   const run = () => {
     state.debts = demoDebts(new Date());
+    state.cash = demoCash(new Date());
+    state.settings.initialCash = 3000;
     save();
     render();
-    toast('已载入 10 笔示例债务');
+    toast('已载入示例债务与收支');
   };
   if (state.debts.length) {
     confirmAction(
       '载入示例数据',
-      `会替换当前 <b>${state.debts.length}</b> 笔数据。需要保留的话请先导出备份。`,
+      `会替换当前 <b>${state.debts.length}</b> 笔债务和 <b>${state.cash.length}</b> 笔收支、并把期初余额设为 3,000 元。需要保留的话请先导出备份。`,
       '替换为示例',
       false,
       run
@@ -1353,6 +1707,36 @@ document.addEventListener('click', (e) => {
     case 'toggle-periods':
       ui.showAllPeriods = !ui.showAllPeriods;
       openDebtDetail(id);
+      break;
+    case 'add-cash':
+      openCashForm();
+      break;
+    case 'edit-cash': {
+      const entry = state.cash.find((x) => x.id === id);
+      if (entry) openCashForm(entry);
+      break;
+    }
+    case 'delete-cash': {
+      const entry = state.cash.find((x) => x.id === id);
+      if (!entry) break;
+      const cat = cashCat(entry.type, entry.category);
+      confirmAction(
+        '删除收支记录',
+        `确定删除 ${esc(entry.date)} 的${entry.type === 'income' ? '收入' : '支出'}「<b>${esc(cat.label)}${entry.note ? ` · ${esc(entry.note)}` : ''}</b>」${money(entry.amount)}？`,
+        '删除',
+        true,
+        () => {
+          state.cash = state.cash.filter((x) => x.id !== id);
+          save();
+          render();
+          closeSheet();
+          toast('已删除');
+        }
+      );
+      break;
+    }
+    case 'edit-initial-cash':
+      openInitialCashForm();
       break;
     case 'export':
       exportBackup();
